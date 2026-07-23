@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>QuickBite — Prototipo de auditoría UX</title>
+<style>
+  :root{
+    --bg-outer:#0b1220;
+    --bg-app:#ffffff;
+    --text-bad:#c9c9c9; /* contraste insuficiente a propósito */
+    --accent-flat:#e5e5e5;
+    --danger:#ff3b30;
+    --audit:#ffb020;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg-outer);font-family:-apple-system,Roboto,Arial,sans-serif;}
+
+  /* Marco de teléfono solo decorativo en pantallas anchas */
+  .stage{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;}
+  .phone{
+    width:390px;max-width:100%;height:844px;max-height:92vh;
+    background:var(--bg-app);border-radius:36px;overflow:hidden;position:relative;
+    box-shadow:0 30px 80px rgba(0,0,0,.5);border:8px solid #111;
+  }
+  @media (max-width:480px){
+    .stage{padding:0;}
+    .phone{width:100vw;height:100vh;max-height:100vh;border-radius:0;border:none;}
+  }
+
+  .screen{position:absolute;inset:0;overflow-y:auto;display:none;background:#fff;}
+  .screen.active{display:block;}
+
+  /* ===================== ESTILOS DE LA APP (con errores intencionales) ===================== */
+
+  /* Contenido pegado al borde superior, ignorando zona segura / notch */
+  .content-no-safe{padding:0 14px;}
+
+  .brand{
+    background:#1c2b4a;color:#fff;padding:4px 14px 10px;font-size:11px;
+  }
+  .brand b{font-size:14px;}
+
+  /* Encabezado mezclando iconografía iOS y Android en la misma pantalla */
+  .mixed-header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:6px 14px;border-bottom:1px solid #eee;
+  }
+  .ios-back{font-size:22px;color:#007aff;}
+  .android-menu{font-size:20px;}
+
+  h1.small-title{font-size:13px;color:#444;margin:6px 14px;font-weight:600;}
+
+  /* Inputs sin label, solo placeholder (desaparece al escribir) */
+  .field{margin:10px 14px;}
+  .field input{
+    width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;
+    font-size:13px;color:#333;
+  }
+  .field input::placeholder{color:#bbb;font-size:12px;}
+
+  /* checkbox táctil diminuto */
+  .tiny-check{display:flex;align-items:center;gap:4px;margin:8px 14px;font-size:11px;color:var(--text-bad);}
+  .tiny-check input{width:12px;height:12px;}
+
+  /* Dos botones sin jerarquía visual: mismo color, mismo peso */
+  .flat-actions{margin:10px 14px;display:flex;flex-direction:column;gap:6px;}
+  .flat-btn{
+    background:var(--accent-flat);color:#555;border:1px solid #ddd;
+    padding:10px;font-size:12px;border-radius:4px;text-align:center;cursor:pointer;
+  }
+
+  .divider{margin:16px 14px;font-size:10px;color:#ccc;text-align:center;}
+
+  /* Bottom nav con iconos ambiguos, sin etiquetas */
+  .bottom-nav{
+    position:absolute;bottom:0;left:0;right:0;background:#fff;
+    border-top:1px solid #eee;display:flex;justify-content:space-around;
+    padding:10px 0;font-size:18px;
+  }
+  .bottom-nav span{padding:4px 10px;color:#333;}
+
+  /* Tarjetas de producto con precio superpuesto a la imagen (choque visual) */
+  .prod-grid{padding:8px 10px 70px;display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+  .prod-card{position:relative;border:1px solid #eee;border-radius:4px;overflow:hidden;}
+  .prod-img{height:90px;background:linear-gradient(135deg,#dfe6ee,#c8d2de);}
+  .prod-price-overlap{
+    position:absolute;top:34px;left:40px;background:transparent;
+    font-size:15px;font-weight:700;color:#fff;text-shadow:none; /* sin contraste garantizado */
+  }
+  .prod-name{font-size:10px;color:var(--text-bad);padding:4px 6px 8px;}
+
+  /* Botones de "agregar" pegados entre sí sin espacio, alto riesgo de mistap */
+  .cluster-row{display:flex;padding:0 6px 6px;gap:2px;}
+  .cluster-row button{
+    flex:1;padding:6px 0;font-size:10px;border:1px solid #ddd;background:#f7f7f7;
+  }
+
+  .fab{
+    position:absolute;right:14px;bottom:70px;width:40px;height:40px;border-radius:50%;
+    background:#1c2b4a;color:#fff;display:flex;align-items:center;justify-content:center;
+    font-size:18px;box-shadow:0 4px 10px rgba(0,0,0,.3);
+  }
+
+  /* Checkout: la acción principal está arriba, fuera de la zona del pulgar */
+  .checkout-top-cta{
+    background:var(--danger);color:#fff;text-align:center;padding:12px;
+    font-size:13px;font-weight:700;margin:0 0 4px;
+  }
+  .form-block{padding:10px 14px;}
+  .form-block .field input{font-size:12px;}
+  .form-long label{display:none;} /* labels ocultos, solo placeholder */
+
+  /* Modal sin botón de cerrar visible/accesible */
+  .modal-overlay{
+    position:absolute;inset:0;background:rgba(0,0,0,.55);display:none;
+    align-items:center;justify-content:center;z-index:50;
+  }
+  .modal-overlay.show{display:flex;}
+  .modal-box{background:#fff;width:80%;padding:20px 16px;border-radius:6px;position:relative;font-size:12px;color:#555;}
+  .modal-close-tiny{
+    position:absolute;top:4px;right:6px;font-size:11px;color:#ccc;width:14px;height:14px;
+  }
+
+  .nav-link{background:none;border:none;color:#1c2b4a;font-size:12px;text-decoration:underline;margin:14px;}
+
+  /* ===================== UI DE AUDITORÍA (esto sí está bien diseñado) ===================== */
+  .audit-toggle{
+    position:fixed;top:14px;right:14px;z-index:999;
+    background:#111827;color:#fff;border:none;padding:10px 14px;border-radius:999px;
+    font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;
+    box-shadow:0 6px 20px rgba(0,0,0,.35);display:flex;align-items:center;gap:6px;
+  }
+  .audit-toggle:active{transform:scale(.97);}
+
+  .mark{
+    position:absolute;width:20px;height:20px;border-radius:50%;
+    background:var(--audit);color:#111;font-size:11px;font-weight:800;
+    display:none;align-items:center;justify-content:center;
+    box-shadow:0 0 0 4px rgba(255,176,32,.35);z-index:40;cursor:pointer;
+    font-family:-apple-system,Arial,sans-serif;
+  }
+  body.audit-on .mark{display:flex;}
+
+  .audit-panel{
+    position:fixed;left:0;right:0;bottom:0;background:#111827;color:#e5e7eb;
+    max-height:0;overflow:hidden;transition:max-height .25s ease;
+    z-index:998;font-family:-apple-system,Arial,sans-serif;
+  }
+  body.audit-on .audit-panel.open{max-height:60vh;overflow-y:auto;}
+  .audit-panel-inner{padding:16px 18px 28px;}
+  .audit-panel h3{margin:0 0 10px;font-size:14px;color:var(--audit);}
+  .audit-item{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #1f2937;font-size:12.5px;line-height:1.4;}
+  .audit-item b{color:var(--audit);min-width:18px;}
+
+  .screen-tabs{
+    position:fixed;top:0;left:0;right:0;z-index:999;display:flex;gap:6px;
+    justify-content:center;flex-wrap:wrap;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 10px 10px;
+    background:rgba(11,18,32,.92);backdrop-filter:blur(4px);
+  }
+
+  /* Simulador de conexión (para exponer la falla offline-first) */
+  .conn-toggle{
+    position:fixed;bottom:14px;left:14px;z-index:999;
+    background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);
+    border-radius:999px;padding:8px 12px;font-size:11px;font-family:inherit;cursor:pointer;
+  }
+  body.offline .conn-toggle{background:#7f1d1d;border-color:#991b1b;}
+
+  .offline-banner{
+    display:none;background:#3a3a3a;color:#fff;font-size:10px;text-align:center;
+    padding:6px 10px;
+  }
+  body.offline .offline-banner{display:block;}
+  body.offline .prod-grid{opacity:.45;pointer-events:none;filter:grayscale(1);}
+  body.offline .fab{opacity:.4;pointer-events:none;}
+
+  .offline-broken-msg{
+    display:none;position:absolute;inset:auto 14px 90px 14px;background:#fff;
+    border:1px solid #eee;border-radius:6px;padding:10px 12px;font-size:11px;color:#999;
+    text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.15);
+  }
+  body.offline .offline-broken-msg{display:block;}
+  .screen-tabs button{
+    background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.2);
+    border-radius:8px;padding:9px 14px;font-size:12px;font-family:inherit;cursor:pointer;
+  }
+  .screen-tabs button.active{background:#fff;color:#111;}
+  .audit-toggle{top:calc(env(safe-area-inset-top,0px) + 62px);}
+  @media (max-width:480px){
+    .audit-toggle{padding:8px 10px;font-size:11px;top:calc(env(safe-area-inset-top,0px) + 58px);}
+    .stage{padding-top:calc(env(safe-area-inset-top,0px) + 54px);}
+  }
+</style>
+</head>
+<body>
+
+<div class="screen-tabs">
+  <button data-go="login" class="active">Login</button>
+  <button data-go="home">Home</button>
+  <button data-go="detail">Detalle</button>
+  <button data-go="checkout">Checkout</button>
+</div>
+
+<button class="audit-toggle" id="auditToggle">🔍 Modo Auditoría</button>
+<button class="conn-toggle" id="connToggle">📶 Simular sin conexión</button>
+
+<div class="stage">
+  <div class="phone">
+
+    <!-- ============ LOGIN ============ -->
+    <section class="screen active" id="screen-login">
+      <div class="content-no-safe">
+        <div class="brand"><b>QuickBite</b></div>
+        <h1 class="small-title" style="margin-top:26px;">Bienvenido</h1>
+
+        <div class="field" style="position:relative;">
+          <input type="text" placeholder="Correo electrónico">
+          <span class="mark" style="top:6px;right:-8px;" data-issue="3">1</span>
+        </div>
+        <div class="field" style="position:relative;">
+          <input type="password" placeholder="Contraseña">
+          <span class="mark" style="top:6px;right:-8px;" data-issue="17">15</span>
+        </div>
+
+        <div class="tiny-check" style="position:relative;">
+          <input type="checkbox"><span>Recordarme en este dispositivo</span>
+          <span class="mark" style="top:-6px;left:-10px;" data-issue="1">2</span>
+        </div>
+
+        <div class="flat-actions" style="position:relative;">
+          <div class="flat-btn" id="loginSubmit">Iniciar sesión</div>
+          <div class="flat-btn">Crear cuenta nueva</div>
+          <div class="flat-btn">Olvidé mi contraseña</div>
+          <span class="mark" style="top:-8px;right:-8px;" data-issue="2">3</span>
+        </div>
+
+        <div id="loginError" style="display:none;margin:6px 14px 0;color:#c0392b;font-size:11px;position:relative;">
+          Ocurrió un error de autenticación.
+          <span class="mark" style="top:-10px;left:-10px;" data-issue="22">22</span>
+          <div><button id="loginContinue" style="background:none;border:none;color:#1c2b4a;text-decoration:underline;font-size:11px;padding:6px 0;cursor:pointer;">Continuar de todas formas ›</button></div>
+        </div>
+
+        <div class="divider">o continuar con</div>
+      </div>
+    </section>
+
+    <!-- ============ HOME ============ -->
+    <section class="screen" id="screen-home">
+      <div class="offline-banner" style="position:relative;">
+        Sin conexión
+        <span class="mark" style="top:-2px;right:6px;background:#fff;" data-issue="14">14</span>
+      </div>
+      <div class="mixed-header" style="position:relative;">
+        <span class="ios-back">‹</span>
+        <span style="font-size:12px;color:#333;">QuickBite</span>
+        <span class="android-menu">☰</span>
+        <span class="mark" style="top:-6px;left:40%;" data-issue="7">4</span>
+      </div>
+
+      <h1 class="small-title">Restaurantes cerca tuyo</h1>
+      <div class="offline-broken-msg">No se pudo cargar el contenido.</div>
+
+      <div class="prod-grid" style="position:relative;">
+        <div class="prod-card">
+          <div class="prod-img"></div>
+          <span class="prod-price-overlap">$4.200</span>
+          <div class="prod-name">Combo hamburguesa doble con papas y gaseosa grande</div>
+          <div class="cluster-row">
+            <button class="js-go-detail">Ver</button><button>+ Carrito</button><button>❤</button>
+          </div>
+        </div>
+        <div class="prod-card">
+          <div class="prod-img"></div>
+          <span class="prod-price-overlap">$3.100</span>
+          <div class="prod-name">Sushi mixto 20 piezas</div>
+          <div class="cluster-row">
+            <button class="js-go-detail">Ver</button><button>+ Carrito</button><button>❤</button>
+          </div>
+        </div>
+        <div class="prod-card">
+          <div class="prod-img"></div>
+          <span class="prod-price-overlap">$2.500</span>
+          <div class="prod-name">Ensalada césar</div>
+          <div class="cluster-row">
+            <button class="js-go-detail">Ver</button><button>+ Carrito</button><button>❤</button>
+          </div>
+        </div>
+        <div class="prod-card">
+          <div class="prod-img"></div>
+          <span class="prod-price-overlap">$5.800</span>
+          <div class="prod-name">Pizza familiar 4 gustos</div>
+          <div class="cluster-row">
+            <button class="js-go-detail">Ver</button><button>+ Carrito</button><button>❤</button>
+          </div>
+        </div>
+        <span class="mark" style="top:100px;left:70px;" data-issue="13">5</span>
+        <span class="mark" style="top:150px;left:6px;" data-issue="10">6</span>
+      </div>
+
+      <div class="fab" style="position:absolute;">＋
+        <span class="mark" style="top:-8px;right:-8px;" data-issue="7">7</span>
+      </div>
+
+      <div class="bottom-nav" style="position:relative;">
+        <span>🏠</span><span>🔍</span><span>♥</span><span>👤</span>
+        <span class="mark" style="top:-6px;right:20px;" data-issue="8">8</span>
+      </div>
+    </section>
+
+    <!-- ============ DETALLE ============ -->
+    <section class="screen" id="screen-detail">
+      <div class="mixed-header">
+        <span class="ios-back">‹</span>
+        <span style="font-size:12px;">Producto</span>
+        <span></span>
+      </div>
+      <div class="prod-img" style="height:180px;"></div>
+      <div class="content-no-safe" style="position:relative;">
+        <h1 class="small-title" style="font-size:15px;">Combo hamburguesa doble con papas y gaseosa grande, incluye salsa a elección</h1>
+        <p style="font-size:11px;color:var(--text-bad);padding:0 0 8px;">
+          Doble medallón de carne, queso cheddar, panceta, papas fritas y gaseosa grande a elección. Incluye salsa a elección entre barbacoa, cheddar o alioli.
+        </p>
+        <span class="mark" style="top:44px;right:0;" data-issue="4">9</span>
+
+        <div class="flat-actions">
+          <div class="flat-btn js-go-checkout">Agregar al carrito</div>
+          <div class="flat-btn js-go-checkout">Comprar ahora</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CHECKOUT ============ -->
+    <section class="screen" id="screen-checkout">
+      <div class="checkout-top-cta" id="confirmCta" style="position:relative;cursor:pointer;">
+        CONFIRMAR PEDIDO — $9.900
+        <span class="mark" style="top:-6px;right:46px;background:#fff;" data-issue="6">10</span>
+        <span class="mark" style="top:-6px;right:24px;background:#fff;" data-issue="21">21</span>
+        <span class="mark" style="top:-6px;right:2px;background:#fff;" data-issue="20">20</span>
+      </div>
+
+      <div class="form-block form-long" style="position:relative;">
+        <div class="field"><label>Nombre</label><input placeholder="Nombre completo *"></div>
+        <div class="field"><input placeholder="Dirección de entrega *"></div>
+        <div class="field"><input placeholder="Piso / Depto *"></div>
+        <div class="field"><input placeholder="Ciudad *"></div>
+        <div class="field"><input placeholder="Código postal *"></div>
+
+        <div class="field" style="position:relative;">
+          <div style="display:flex;gap:4px;">
+            <input placeholder="Cód. *" style="flex:0 0 25%;">
+            <input placeholder="Prefijo *" style="flex:0 0 33%;">
+            <input placeholder="Número *" style="flex:1;">
+          </div>
+          <span class="mark" style="top:-8px;right:-8px;" data-issue="15">16</span>
+        </div>
+
+        <div class="field" style="position:relative;">
+          <select style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;font-size:13px;color:#333;background:#fff;">
+            <option>Tarjeta de crédito</option>
+            <option>Tarjeta de débito</option>
+            <option>Efectivo</option>
+            <option>Mercado Pago</option>
+          </select>
+          <span class="mark" style="top:-8px;right:-8px;" data-issue="18">18</span>
+        </div>
+
+        <div class="field"><input placeholder="Número de tarjeta *"></div>
+        <div class="field" style="position:relative;">
+          <div style="display:flex;gap:4px;">
+            <input placeholder="MM *" style="flex:1;">
+            <input placeholder="AA *" style="flex:1;">
+          </div>
+        </div>
+        <div class="field" style="position:relative;">
+          <input placeholder="CVV *">
+          <span class="mark" style="top:6px;right:-8px;" data-issue="19">19</span>
+        </div>
+        <div class="field"><input placeholder="Comentarios para el repartidor"></div>
+
+        <span class="mark" style="top:6px;right:-8px;" data-issue="9">11</span>
+        <span class="mark" style="top:6px;left:60px;" data-issue="12">12</span>
+        <span class="mark" style="top:44px;left:60px;" data-issue="16">17</span>
+
+        <div class="flat-actions">
+          <div class="flat-btn" id="openModalBtn">Aplicar cupón de descuento</div>
+        </div>
+      </div>
+
+      <button class="nav-link" id="backHome">‹ Volver al inicio</button>
+    </section>
+
+    <!-- Modal sin cierre accesible -->
+    <div class="modal-overlay" id="couponModal">
+      <div class="modal-box" style="position:relative;">
+        <span class="modal-close-tiny" id="closeModal">✕</span>
+        <span class="mark" style="top:-8px;left:-8px;" data-issue="11">13</span>
+        <b style="font-size:13px;color:#333;">Cupón aplicado</b>
+        <p>Se aplicó un 10% de descuento a tu pedido.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="audit-panel" id="auditPanel">
+  <div class="audit-panel-inner">
+    <h3>Errores detectados en este prototipo</h3>
+    <div id="auditList"></div>
+  </div>
+</div>
+
+<script>
+  const issues = {
+    1:  "Touch target demasiado pequeño (checkbox ~12px). El mínimo recomendado es 48dp en Android / 44pt en iOS.",
+    2:  "Sin jerarquía visual entre botones: 'Iniciar sesión' (acción primaria), 'Crear cuenta' y 'Olvidé contraseña' se ven exactamente igual.",
+    3:  "Campos sin etiqueta visible: el placeholder reemplaza al label y desaparece al escribir, el usuario pierde contexto.",
+    4:  "Contraste de texto insuficiente (gris claro sobre blanco), no cumple WCAG AA.",
+    5:  "Tipografía por debajo de 12px en textos importantes, difícil de leer en mobile.",
+    6:  "Acción principal ('Confirmar pedido') ubicada en la parte superior de la pantalla, fuera de la zona cómoda del pulgar.",
+    7:  "Mezcla de convenciones de plataforma: flecha de back estilo iOS + menú hamburguesa Android + FAB Android en la misma pantalla.",
+    8:  "Iconos de navegación inferior sin etiqueta de texto y ambiguos (¿el corazón es favoritos o pedidos?).",
+    9:  "Formulario largo sin agrupar en secciones (envío / pago) y sin validación inline.",
+    10: "Botones pegados sin espacio entre sí ('Ver' / '+ Carrito' / '❤'), alto riesgo de tocar el equivocado.",
+    11: "Modal sin botón de cierre accesible: la 'X' mide unos 10px y no hay forma clara de cerrarlo con el pulgar.",
+    12: "Sin feedback táctil: los inputs y botones no muestran ningún estado al presionarlos.",
+    13: "Elementos superpuestos: el precio se solapa con la imagen sin contraste garantizado (queda ilegible según el fondo).",
+    14: "No hay diseño offline-first: al perder conexión, la app no muestra contenido cacheado ni un estado claro de error, simplemente deja de responder ('No se pudo cargar el contenido').",
+    15: "Campos segmentados en varias casillas (código de área / prefijo / número). Las buenas prácticas piden un solo campo para teléfono, fecha o nombre.",
+    16: "Se marcan como obligatorios (*) absolutamente todos los campos. La práctica correcta es marcar solo los opcionales, para reducir la percepción de complejidad.",
+    17: "Falta la opción 'Mostrar contraseña' en el campo de contraseña.",
+    18: "Se usa un menú desplegable (dropdown) para elegir el método de pago, en vez de botones de opción (radio buttons), que son más rápidos de usar en mobile.",
+    19: "Los campos de teléfono y CVV son de tipo texto simple: en un celular real no se abre el teclado numérico, sino el alfabético completo.",
+    20: "Sin estado de carga: al tocar 'Confirmar pedido' no aparece ningún spinner, barra de progreso ni bloqueo del botón. El usuario no sabe si el toque se registró.",
+    21: "Uso incorrecto de color semántico: el botón de confirmación usa rojo (color asociado a error/peligro/alerta) en vez de un color de acción positiva.",
+    22: "Mensaje de error genérico y poco útil ('Ocurrió un error de autenticación') en vez de uno claro, conciso y accionable (ej. 'Contraseña incorrecta' + opción de recuperarla)."
+  };
+
+  const auditList = document.getElementById('auditList');
+  const seen = new Set();
+  document.querySelectorAll('.mark').forEach(m=>{
+    const id = m.dataset.issue;
+    if(!seen.has(id)){
+      seen.add(id);
+      const row = document.createElement('div');
+      row.className='audit-item';
+      row.innerHTML = `<b>${id}</b><span>${issues[id]}</span>`;
+      auditList.appendChild(row);
+    }
+  });
+
+  const body = document.body;
+  const panel = document.getElementById('auditPanel');
+  document.getElementById('auditToggle').addEventListener('click', ()=>{
+    body.classList.toggle('audit-on');
+    panel.classList.toggle('open');
+    document.getElementById('auditToggle').textContent = body.classList.contains('audit-on') ? '✕ Cerrar auditoría' : '🔍 Modo Auditoría';
+  });
+
+  document.querySelectorAll('.mark').forEach(m=>{
+    m.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      panel.classList.add('open');
+      const target = auditList.querySelector(`b`); // just ensure panel opens
+    });
+  });
+
+  // Navegación entre pantallas
+  const tabs = document.querySelectorAll('.screen-tabs button');
+  function goTo(name){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById('screen-'+name).classList.add('active');
+    tabs.forEach(t=>t.classList.toggle('active', t.dataset.go===name));
+  }
+  tabs.forEach(t=>t.addEventListener('click', ()=>goTo(t.dataset.go)));
+  document.getElementById('backHome')?.addEventListener('click', ()=>goTo('home'));
+
+  // Modal cupón
+  document.getElementById('openModalBtn')?.addEventListener('click', ()=>{
+    document.getElementById('couponModal').classList.add('show');
+  });
+  document.getElementById('closeModal')?.addEventListener('click', ()=>{
+    document.getElementById('couponModal').classList.remove('show');
+  });
+
+  // Login: muestra un mensaje de error genérico y poco útil (issue 22)
+  document.getElementById('loginSubmit')?.addEventListener('click', ()=>{
+    document.getElementById('loginError').style.display = 'block';
+  });
+  document.getElementById('loginContinue')?.addEventListener('click', ()=> goTo('home'));
+
+  // Navegación orgánica dentro de la app (además de las pestañas de arriba)
+  document.querySelectorAll('.js-go-detail').forEach(b=> b.addEventListener('click', ()=> goTo('detail')));
+  document.querySelectorAll('.js-go-checkout').forEach(b=> b.addEventListener('click', ()=> goTo('checkout')));
+
+  // Confirmar pedido: deliberadamente no da ningún feedback visual (issue 20)
+  document.getElementById('confirmCta')?.addEventListener('click', ()=>{
+    // A propósito: no pasa nada visible al tocar.
+  });
+
+  // Simulador de conexión: expone la falla de falta de diseño offline-first
+  document.getElementById('connToggle').addEventListener('click', ()=>{
+    body.classList.toggle('offline');
+    const on = body.classList.contains('offline');
+    document.getElementById('connToggle').textContent = on ? '📶 Restablecer conexión' : '📶 Simular sin conexión';
+    if(on) goTo('home');
+  });
+</script>
+</body>
+</html>
